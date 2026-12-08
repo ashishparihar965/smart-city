@@ -1,31 +1,31 @@
 // eslint-disable-next-line no-unused-vars
 import { motion } from 'framer-motion';
-import { Link2, Code, Palette, Brain, Megaphone } from 'lucide-react';
+import { Link2, Code, Palette, Server, ShieldCheck } from 'lucide-react';
 
 const teamMembers = [
   {
-    name: 'Nikhil Soni',
-    img: '/WhatsApp%20Image%202026-04-04%20at%202.23.02%20PM.jpeg',
-    icon: Code,
+    name: 'Samarth Kapdi',
+    role: 'Team Lead & UI/UX Designer',
+    icon: Palette,
     accent: 'from-blue-500 to-blue-700',
   },
   {
     name: 'Ashish Parihar',
-    img: '/WhatsApp%20Image%202026-04-04%20at%202.36.56%20PM.jpeg',
-    icon: Megaphone,
+    role: 'Backend Developer & DevOps & System Architect',
+    icon: Server,
     accent: 'from-green-500 to-green-700',
   },
   {
-    name: 'Rashi Bhawsar',
-    img: '/WhatsApp%20Image%202026-04-04%20at%202.23.07%20PM.jpeg',
-    icon: Palette,
+    name: 'Nikhil Soni',
+    role: 'Backend Lead',
+    icon: Code,
     accent: 'from-purple-500 to-purple-700',
   },
   {
-    name: 'Khushboo Patel',
-    img: '/WhatsApp%20Image%202026-04-04%20at%202.23.11%20PM.jpeg',
-    icon: Megaphone,
-    accent: 'from-green-500 to-green-700',
+    name: 'Rohit Rajure',
+    role: 'QA & Testing',
+    icon: ShieldCheck,
+    accent: 'from-cyan-500 to-teal-700',
   },
 ];
 
@@ -73,16 +73,24 @@ export default function OurTeam() {
                 {/* Avatar */}
                 <div className="relative w-28 h-28 mx-auto mb-5">
                   <div className="w-full h-full rounded-full overflow-hidden border-4 shadow-lg" style={{ borderColor: 'var(--bg-card)' }}>
-                    <img
-                      src={member.img}
-                      alt={member.name}
-                      onError={(e) => {
-                        // Fallback if image not found
-                        e.target.style.display = 'none';
-                        e.target.parentElement.innerHTML = `<div style="width: 100%; height: 100%; background: var(--bg-surface); display: flex; align-items: center; justify-content: center; font-size: 2rem; color: var(--text-muted);">${member.name.charAt(0)}</div>`;
-                      }}
-                      className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                    />
+                    {member.img ? (
+                      <img
+                        src={member.img}
+                        alt={member.name}
+                        onError={(e) => {
+                          e.target.style.display = 'none';
+                          e.target.parentElement.innerHTML = `<div style="width: 100%; height: 100%; background: var(--bg-surface); display: flex; align-items: center; justify-content: center; font-size: 2rem; color: var(--text-muted);">${member.name.charAt(0)}</div>`;
+                        }}
+                        className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                      />
+                    ) : (
+                      <div
+                        className="w-full h-full flex items-center justify-center text-3xl font-semibold"
+                        style={{ background: 'var(--bg-surface)', color: 'var(--text-muted)' }}
+                      >
+                        {member.name.charAt(0)}
+                      </div>
+                    )}
                   </div>
                   <div
                     className={`absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-gradient-to-br ${member.accent} flex items-center justify-center shadow-md`}
@@ -95,24 +103,26 @@ export default function OurTeam() {
                 <h3 className="font-bold text-lg mb-1" style={{ color: 'var(--text-primary)' }}>
                   {member.name}
                 </h3>
-                <p className="font-medium text-sm mb-4" style={{ color: 'var(--accent-blue)' }}>
+                <p className={`font-medium text-sm ${member.linkedin ? 'mb-4' : 'mb-0'}`} style={{ color: 'var(--accent-blue)' }}>
                   {member.role}
                 </p>
 
                 {/* Social links */}
-                <div className="flex items-center justify-center gap-2">
-                  <a
-                    href={member.linkedin}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`${member.name} LinkedIn`}
-                    title="LinkedIn"
-                    className="w-8 h-8 rounded-lg flex items-center justify-center transition-all hover:bg-blue-500/10"
-                    style={{ color: 'var(--text-muted)', background: 'var(--bg-surface)' }}
-                  >
-                    <Link2 className="w-4 h-4" />
-                  </a>
-                </div>
+                {member.linkedin && (
+                  <div className="flex items-center justify-center gap-2">
+                    <a
+                      href={member.linkedin}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${member.name} LinkedIn`}
+                      title="LinkedIn"
+                      className="w-8 h-8 rounded-lg flex items-center justify-center transition-all hover:bg-blue-500/10"
+                      style={{ color: 'var(--text-muted)', background: 'var(--bg-surface)' }}
+                    >
+                      <Link2 className="w-4 h-4" />
+                    </a>
+                  </div>
+                )}
               </div>
             </motion.div>
           );
