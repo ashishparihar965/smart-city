@@ -50,16 +50,16 @@ const getNearbyCoordinates = (zone = 'central', seed = 0, spread = 0.012) => {
 }
 
 const trafficSignals = [
-  { name: 'MG Road Junction', zone: 'central', dirs: ['N','S','E','W'] },
-  { name: 'Station Road Crossing', zone: 'central', dirs: ['N','S','E','W'] },
-  { name: 'Nehru Nagar Signal', zone: 'north', dirs: ['N','S','E','W','NE'] },
-  { name: 'Gandhi Chowk', zone: 'north', dirs: ['N','S','E','W'] },
-  { name: 'Ambedkar Circle', zone: 'south', dirs: ['N','S','E','W','SE','NW'] },
-  { name: 'Patel Bridge', zone: 'south', dirs: ['N','S'] },
-  { name: 'Industrial Area Gate', zone: 'east', dirs: ['N','S','E','W'] },
-  { name: 'IT Park Entry', zone: 'east', dirs: ['N','S','E'] },
-  { name: 'University Road', zone: 'west', dirs: ['N','S','E','W'] },
-  { name: 'Mall Road Intersection', zone: 'west', dirs: ['N','S','E','W','NE','SW'] },
+  { name: 'MG Road Junction', zone: 'central', dirs: ['N', 'S', 'E', 'W'] },
+  { name: 'Station Road Crossing', zone: 'central', dirs: ['N', 'S', 'E', 'W'] },
+  { name: 'Nehru Nagar Signal', zone: 'north', dirs: ['N', 'S', 'E', 'W', 'NE'] },
+  { name: 'Gandhi Chowk', zone: 'north', dirs: ['N', 'S', 'E', 'W'] },
+  { name: 'Ambedkar Circle', zone: 'south', dirs: ['N', 'S', 'E', 'W', 'SE', 'NW'] },
+  { name: 'Patel Bridge', zone: 'south', dirs: ['N', 'S'] },
+  { name: 'Industrial Area Gate', zone: 'east', dirs: ['N', 'S', 'E', 'W'] },
+  { name: 'IT Park Entry', zone: 'east', dirs: ['N', 'S', 'E'] },
+  { name: 'University Road', zone: 'west', dirs: ['N', 'S', 'E', 'W'] },
+  { name: 'Mall Road Intersection', zone: 'west', dirs: ['N', 'S', 'E', 'W', 'NE', 'SW'] },
 ]
 
 const wasteLocations = [
@@ -347,6 +347,20 @@ const seed = async () => {
     // --- IOT DEVICES ---
     const iotDevices = [
       {
+        deviceId: 'VIJAY_NAGAR_001',
+        name: 'indore',
+        type: 'esp32-weather',
+        zone: 'central',
+        location: 'Vijay Nagar, Indore',
+        coordinates: { lat: 22.7533, lng: 75.8937 },
+        status: 'offline',
+        connectionType: 'http',
+        connectionKey: '7d748f09546b2a9c',
+        firmwareVersion: '1.0.0',
+        batteryLevel: 100,
+        signalStrength: 100,
+      },
+      {
         deviceId: 'DEV-TRAFFIC-CENTRAL-001',
         name: 'Central Traffic Junction Sensor',
         type: 'traffic-sensor',
@@ -600,7 +614,7 @@ const seed = async () => {
       const assignedOp =
         status !== 'open'
           ? operators.find((o) => o.department === tmpl.category) ||
-            operators[0]
+          operators[0]
           : null
 
       const complaint = new Complaint({
@@ -614,16 +628,16 @@ const seed = async () => {
         remarks:
           status !== 'open'
             ? [
-                {
-                  text:
-                    status === 'resolved'
-                      ? 'Issue has been fixed and verified.'
-                      : 'Team dispatched to site. Working on it.',
-                  addedBy: assignedOp ? assignedOp._id : admin._id,
-                  addedByName: assignedOp ? assignedOp.name : admin.name,
-                  addedAt: new Date(),
-                },
-              ]
+              {
+                text:
+                  status === 'resolved'
+                    ? 'Issue has been fixed and verified.'
+                    : 'Team dispatched to site. Working on it.',
+                addedBy: assignedOp ? assignedOp._id : admin._id,
+                addedByName: assignedOp ? assignedOp.name : admin.name,
+                addedAt: new Date(),
+              },
+            ]
             : [],
         resolvedAt: status === 'resolved' ? new Date() : null,
         resolutionTimeMinutes:
