@@ -6,6 +6,7 @@ const teamMembers = [
   {
     name: 'Samarth Kapdi',
     role: 'Backend, Security & IoT Telemetry Ingestion',
+    img: '/team/samarth-kapdi.jpg',
     icon: Shield,
     accent: 'from-blue-600 to-indigo-700',
     modules: [
@@ -17,6 +18,7 @@ const teamMembers = [
   {
     name: 'Ashish Parihar',
     role: 'Frontend, Design & IoT Dashboards',
+    img: '/team/ashish-parihar.jpg',
     icon: Layout,
     accent: 'from-emerald-500 to-teal-700',
     modules: [
@@ -28,6 +30,7 @@ const teamMembers = [
   {
     name: 'Nikhil Soni',
     role: 'ML Service, AI & IoT Alert Intelligence',
+    img: '/team/nikhil-soni.jpg',
     icon: Brain,
     accent: 'from-amber-500 to-orange-600',
     modules: [
@@ -39,6 +42,7 @@ const teamMembers = [
   {
     name: 'Rohit Rajure',
     role: 'IoT Hardware, Firmware & Documentation',
+    img: '/team/rohit-rajure.jpg',
     icon: Cpu,
     accent: 'from-sky-500 to-blue-700',
     modules: [
@@ -101,7 +105,7 @@ export default function OurTeam() {
                           e.target.style.display = 'none';
                           e.target.parentElement.innerHTML = `<div style="width: 100%; height: 100%; background: var(--bg-surface); display: flex; align-items: center; justify-content: center; font-size: 2rem; color: var(--text-muted);">${member.name.charAt(0)}</div>`;
                         }}
-                        className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                        className="w-full h-full object-cover object-top group-hover:scale-110 transition-transform duration-500"
                       />
                     ) : (
                       <div
