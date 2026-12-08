@@ -5,7 +5,8 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import socketService from '../services/socket';
 import AIInsights from '../components/AIInsights';
-import { AnimatePresence } from 'framer-motion';
+// eslint-disable-next-line no-unused-vars
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   MessageSquare, MapPin, Clock, User, RefreshCw, Plus, X, Image,
   CheckCircle, AlertTriangle, ArrowRight, Timer, Award, Zap, Brain, History
