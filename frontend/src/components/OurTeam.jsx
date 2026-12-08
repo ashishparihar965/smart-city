@@ -1,31 +1,51 @@
 // eslint-disable-next-line no-unused-vars
 import { motion } from 'framer-motion';
-import { Link2, Code, Palette, Server, ShieldCheck } from 'lucide-react';
+import { Link2, Brain, Cpu, Layout, Shield } from 'lucide-react';
 
 const teamMembers = [
   {
     name: 'Samarth Kapdi',
-    role: 'Team Lead & UI/UX Designer',
-    icon: Palette,
-    accent: 'from-blue-500 to-blue-700',
+    role: 'Backend, Security & IoT Telemetry Ingestion',
+    icon: Shield,
+    accent: 'from-blue-600 to-indigo-700',
+    modules: [
+      'Requirement Analysis (User stories, System requirements)',
+      'Backend & IoT Ingestion (Express APIs, 8-sensor normalization, MongoDB models)',
+      'Security & IoT Auth (JWT, socket rooms, x-device-key hashing)',
+    ],
   },
   {
     name: 'Ashish Parihar',
-    role: 'Backend Developer & DevOps & System Architect',
-    icon: Server,
-    accent: 'from-green-500 to-green-700',
+    role: 'Frontend, Design & IoT Dashboards',
+    icon: Layout,
+    accent: 'from-emerald-500 to-teal-700',
+    modules: [
+      'Design (UML & DFD diagrams, Database schema)',
+      'Frontend & IoT UI (ESP32 Device Hub, Live Maps, 24h sensor charts)',
+      'Testing (API tests, Postman RBAC, ESP32 payload checks)',
+    ],
   },
   {
     name: 'Nikhil Soni',
-    role: 'Backend Lead',
-    icon: Code,
-    accent: 'from-purple-500 to-purple-700',
+    role: 'ML Service, AI & IoT Alert Intelligence',
+    icon: Brain,
+    accent: 'from-amber-500 to-orange-600',
+    modules: [
+      'ML Service (YOLOv8 vehicles, Number plates)',
+      'AI Integration (Gemini triage, live 8-sensor context Q&A)',
+      'IoT Alert Engine (MQ135, Temperature, Voltage & Ultrasonic thresholds)',
+    ],
   },
   {
     name: 'Rohit Rajure',
-    role: 'QA & Testing',
-    icon: ShieldCheck,
-    accent: 'from-cyan-500 to-teal-700',
+    role: 'IoT Hardware, Firmware & Documentation',
+    icon: Cpu,
+    accent: 'from-sky-500 to-blue-700',
+    modules: [
+      'IoT Hardware & Firmware (ESP32 wiring, DHT, MQ135, LDR, Ultrasonic, IR, Voltage)',
+      'Sensor Calibration & Field Sync (Bin depth, weather & IR traffic nodes)',
+      'Documentation & Paper (Report, Research paper)',
+    ],
   },
 ];
 
@@ -48,8 +68,8 @@ export default function OurTeam() {
           Meet Our <span style={{ color: 'var(--accent-blue)' }}>Team</span>
         </h1>
         <p className="text-lg max-w-2xl mx-auto" style={{ color: 'var(--text-secondary)' }}>
-          We are a group of developers, designers, and innovators passionate
-          about building products that make a real difference in people's lives.
+          Intelligent Smart City Command and Control Framework — built across backend, frontend,
+          YOLOv8 ML, Gemini AI, and ESP32 IoT hardware.
         </p>
       </motion.div>
 
@@ -64,14 +84,14 @@ export default function OurTeam() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ delay: i * 0.1, duration: 0.5 }}
-              className="glass overflow-hidden group rounded-2xl relative"
+              className="glass overflow-hidden group rounded-2xl relative flex flex-col"
             >
               {/* Top accent bar */}
               <div className={`h-1.5 bg-gradient-to-r ${member.accent} absolute top-0 left-0 right-0`} />
 
-              <div className="p-6 text-center mt-2">
+              <div className="p-6 text-center mt-2 flex-1 flex flex-col">
                 {/* Avatar */}
-                <div className="relative w-28 h-28 mx-auto mb-5">
+                <div className="relative w-24 h-24 mx-auto mb-5">
                   <div className="w-full h-full rounded-full overflow-hidden border-4 shadow-lg" style={{ borderColor: 'var(--bg-card)' }}>
                     {member.img ? (
                       <img
@@ -103,13 +123,22 @@ export default function OurTeam() {
                 <h3 className="font-bold text-lg mb-1" style={{ color: 'var(--text-primary)' }}>
                   {member.name}
                 </h3>
-                <p className={`font-medium text-sm ${member.linkedin ? 'mb-4' : 'mb-0'}`} style={{ color: 'var(--accent-blue)' }}>
+                <p className="font-medium text-sm mb-4" style={{ color: 'var(--accent-blue)' }}>
                   {member.role}
                 </p>
 
+                {/* WBS Deliverables */}
+                <ul className="text-left text-xs space-y-2 mt-auto pt-3" style={{ borderTop: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
+                  {member.modules.map((mod) => (
+                    <li key={mod} className="leading-snug">
+                      • {mod}
+                    </li>
+                  ))}
+                </ul>
+
                 {/* Social links */}
                 {member.linkedin && (
-                  <div className="flex items-center justify-center gap-2">
+                  <div className="flex items-center justify-center gap-2 mt-4">
                     <a
                       href={member.linkedin}
                       target="_blank"
