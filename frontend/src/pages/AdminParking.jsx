@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 import { parkingAPI } from '../services/api'
+import socketService from '../services/socket'
 import {
   ParkingSquare, LayoutDashboard, MapPin, Settings, Plus,
   Trash2, Edit, CheckCircle, Car, Bike, Truck, DollarSign,
@@ -40,7 +41,7 @@ export default function AdminParking() {
 
   // Add form state
   const [form, setForm] = useState({
-    name: '', address: '', latitude: 18.52, longitude: 73.86,
+    name: '', address: '', latitude: 22.7388, longitude: 75.8904,
     isPaid: false,
     bikeSlots: 0, carSlots: 10, truckSlots: 0,
     bikePrice: 0, carPrice: 0, truckPrice: 0,
@@ -69,14 +70,14 @@ export default function AdminParking() {
     }
   }, [])
 
-  const fetchSlots = async (locId) => {
+  const fetchSlots = useCallback(async (locId) => {
     try {
       const res = await parkingAPI.adminSlots(locId)
       setSlots(res.data.data || [])
     } catch (err) {
       console.error('Error fetching slots:', err)
     }
-  }
+  }, [])
 
   const fetchBookings = async () => {
     try {
@@ -91,6 +92,24 @@ export default function AdminParking() {
     fetchStats()
     fetchLocations()
   }, [fetchStats, fetchLocations])
+
+  // Real-time parking updates via Socket.io (e.g. ESP32 IR sensors & bookings)
+  useEffect(() => {
+    socketService.connect()
+    const handleParkingUpdate = (payload) => {
+      fetchStats()
+      fetchLocations()
+      if (selectedLocation?._id && (!payload?.parkingId || payload.parkingId === selectedLocation._id)) {
+        fetchSlots(selectedLocation._id)
+      }
+    }
+    socketService.on('parking:global_update', handleParkingUpdate)
+    socketService.on('parking:slot_update', handleParkingUpdate)
+    return () => {
+      socketService.off('parking:global_update', handleParkingUpdate)
+      socketService.off('parking:slot_update', handleParkingUpdate)
+    }
+  }, [fetchStats, fetchLocations, fetchSlots, selectedLocation?._id])
 
   // ── Add Location ────────────────────────────────────────
   const handleAddLocation = async () => {
@@ -121,7 +140,7 @@ export default function AdminParking() {
 
       setShowAddForm(false)
       setForm({
-        name: '', address: '', latitude: 18.52, longitude: 73.86,
+        name: '', address: '', latitude: 22.7388, longitude: 75.8904,
         isPaid: false, bikeSlots: 0, carSlots: 10, truckSlots: 0,
         bikePrice: 0, carPrice: 0, truckPrice: 0, allowedVehicles: ['bike', 'car']
       })

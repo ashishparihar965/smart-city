@@ -13,6 +13,13 @@ const Incident = require('../models/Incident')
 const Alert = require('../models/Alert')
 const ActivityLog = require('../models/ActivityLog')
 const Complaint = require('../models/Complaint')
+const ParkingLocation = require('../models/ParkingLocation')
+const ParkingSlot = require('../models/ParkingSlot')
+const Booking = require('../models/Booking')
+const Payment = require('../models/Payment')
+const TelemetryLog = require('../models/TelemetryLog')
+const WeatherData = require('../models/WeatherData')
+const parkingService = require('../services/parkingService')
 
 const zones = ['north', 'south', 'east', 'west', 'central']
 const BASE_COORDINATES = { lat: 22.7388, lng: 75.8904 }
@@ -51,51 +58,27 @@ const getNearbyCoordinates = (zone = 'central', seed = 0, spread = 0.012) => {
 
 const trafficSignals = [
   { name: 'MG Road Junction', zone: 'central', dirs: ['N', 'S', 'E', 'W'] },
-  { name: 'Station Road Crossing', zone: 'central', dirs: ['N', 'S', 'E', 'W'] },
   { name: 'Nehru Nagar Signal', zone: 'north', dirs: ['N', 'S', 'E', 'W', 'NE'] },
-  { name: 'Gandhi Chowk', zone: 'north', dirs: ['N', 'S', 'E', 'W'] },
   { name: 'Ambedkar Circle', zone: 'south', dirs: ['N', 'S', 'E', 'W', 'SE', 'NW'] },
-  { name: 'Patel Bridge', zone: 'south', dirs: ['N', 'S'] },
-  { name: 'Industrial Area Gate', zone: 'east', dirs: ['N', 'S', 'E', 'W'] },
   { name: 'IT Park Entry', zone: 'east', dirs: ['N', 'S', 'E'] },
-  { name: 'University Road', zone: 'west', dirs: ['N', 'S', 'E', 'W'] },
   { name: 'Mall Road Intersection', zone: 'west', dirs: ['N', 'S', 'E', 'W', 'NE', 'SW'] },
 ]
 
 const wasteLocations = [
-  { location: 'Sector 1 Market', zone: 'north' },
-  { location: 'Sector 2 Park', zone: 'north' },
-  { location: 'Central Market', zone: 'central' },
-  { location: 'City Hospital', zone: 'central' },
-  { location: 'South Colony', zone: 'south' },
-  { location: 'Eastside Estate', zone: 'east' },
-  { location: 'West End Road', zone: 'west' },
-  { location: 'Bus Terminal', zone: 'central' },
-  { location: 'Riverside Park', zone: 'south' },
-  { location: 'Tech Hub', zone: 'east' },
-  { location: 'School Lane', zone: 'north' },
-  { location: 'Mall Complex', zone: 'west' },
-  { location: 'Sports Stadium', zone: 'south' },
-  { location: 'Government Office', zone: 'central' },
-  { location: 'Residence Block A', zone: 'north' },
-  { location: 'Residence Block B', zone: 'east' },
-  { location: 'Commercial Zone', zone: 'west' },
-  { location: 'Old Town Square', zone: 'south' },
-  { location: 'Railway Colony', zone: 'east' },
-  { location: 'Airport Road', zone: 'west' },
+  { location: 'Vijay Nagar Square', zone: 'central', lat: 22.7533, lng: 75.8937 },
+  { location: 'MG Road Junction', zone: 'central', lat: 22.7196, lng: 75.8577 },
+  { location: 'Sector 1 Market', zone: 'north', lat: 22.7688, lng: 75.875 },
+  { location: 'East IT Park', zone: 'east', lat: 22.732, lng: 75.915 },
+  { location: 'South Colony', zone: 'south', lat: 22.705, lng: 75.89 },
+  { location: 'West End Road', zone: 'west', lat: 22.738, lng: 75.845 },
 ]
 
 const waterAreas = [
   { area: 'North Residential', zone: 'north' },
-  { area: 'North Industrial', zone: 'north' },
   { area: 'Central Business District', zone: 'central' },
-  { area: 'Central Residential', zone: 'central' },
   { area: 'South Colony', zone: 'south' },
-  { area: 'South Industrial', zone: 'south' },
   { area: 'East Township', zone: 'east' },
-  { area: 'East Commercial', zone: 'east' },
   { area: 'West Suburbs', zone: 'west' },
-  { area: 'West Hills', zone: 'west' },
 ]
 
 const FORCE_SEED = process.argv.includes('--force')
@@ -119,6 +102,12 @@ const seed = async () => {
         Alert.deleteMany({}),
         ActivityLog.deleteMany({}),
         Complaint.deleteMany({}),
+        ParkingLocation.deleteMany({}),
+        ParkingSlot.deleteMany({}),
+        Booking.deleteMany({}),
+        Payment.deleteMany({}),
+        TelemetryLog.deleteMany({}),
+        WeatherData.deleteMany({}),
       ])
       console.log('🗑️  Cleared existing data (--force)')
     } else {
@@ -253,15 +242,14 @@ const seed = async () => {
     }
     console.log(`🚦 Smart traffic signals ready (${createdSignals} created)`)
 
-    // --- WASTE BINS (new Bin model, idempotent by name) ---
+    // --- WASTE BINS (aligned to area ESP32 coordinates, idempotent by name) ---
     let createdBins = 0
     const binData = wasteLocations.map((loc, i) => {
       const fillLevel = Math.floor(Math.random() * 100)
-      const coords = getNearbyCoordinates(loc.zone, i + 100, 0.016)
       return {
         name: `BIN-${String(i + 1).padStart(3, '0')} ${loc.location}`,
-        latitude: coords.lat,
-        longitude: coords.lng,
+        latitude: loc.lat,
+        longitude: loc.lng,
         fill_level: fillLevel,
         last_collected_at: new Date(
           Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000
@@ -302,38 +290,171 @@ const seed = async () => {
     }
     console.log(`💧 Water areas ready (${createdWater} created)`)
 
-    // --- LIGHTING DATA (idempotent by lightId) ---
-    const lightingData = []
-    let lightCounter = 1
-    const faultTypes = [
-      'none',
-      'flickering',
-      'burnt-out',
-      'power-issue',
-      'sensor-fault',
+    // --- AREA HUBS (each ESP32 manages Weather + Dustbin + 2-slot Parking + Street Lights for its area) ---
+    const areaHubs = [
+      {
+        deviceId: 'DEV-MOL1T6S0',
+        name: 'Vijay Nagar Area Hub',
+        zone: 'central',
+        location: 'Vijay Nagar, Indore',
+        parkingName: 'Vijay Nagar Smart Parking',
+        parkingAddress: 'Vijay Nagar Square, Indore',
+        lightPrefix: 'SL-C',
+        lightStart: 1,
+        lightLabel: 'Vijay Nagar Street',
+        coordinates: { lat: 22.7533, lng: 75.8937 },
+        status: 'offline',
+        connectionType: 'http',
+        connectionKey: '7d748f09546b2a9c',
+        firmwareVersion: '1.0.0',
+        batteryLevel: 100,
+        signalStrength: 100,
+        telemetry: {},
+      },
+      {
+        deviceId: 'DEV-MGROAD-001',
+        name: 'MG Road Area Hub',
+        zone: 'central',
+        location: 'MG Road Junction, Indore',
+        parkingName: 'MG Road Smart Parking',
+        parkingAddress: 'MG Road Junction, Indore',
+        lightPrefix: 'SL-C',
+        lightStart: 3,
+        lightLabel: 'MG Road Street',
+        coordinates: { lat: 22.7196, lng: 75.8577 },
+        status: 'online',
+        connectionType: 'http',
+        connectionKey: 'MGROAD-CENTRAL-001',
+        firmwareVersion: '2.1.0',
+        batteryLevel: 88,
+        signalStrength: 92,
+        lastSeen: new Date(),
+        connectedAt: new Date(),
+        telemetry: {
+          temperature: 31.2,
+          humidity: 52,
+          mq135: 620,
+          ldr: 520,
+          voltage: 12.1,
+          ultrasonic: 3.5,
+          irSensor1: 1,
+          irSensor2: 0,
+        },
+      },
+      {
+        deviceId: 'DEV-SECTOR1-001',
+        name: 'Sector 1 North Area Hub',
+        zone: 'north',
+        location: 'Sector 1 Market, Indore',
+        parkingName: 'Sector 1 Smart Parking',
+        parkingAddress: 'Sector 1 Market, Indore',
+        lightPrefix: 'SL-N',
+        lightStart: 1,
+        lightLabel: 'Sector 1 Street',
+        coordinates: { lat: 22.7688, lng: 75.875 },
+        status: 'online',
+        connectionType: 'http',
+        connectionKey: 'SECTOR1-NORTH-001',
+        firmwareVersion: '2.0.0',
+        batteryLevel: 76,
+        signalStrength: 88,
+        lastSeen: new Date(),
+        connectedAt: new Date(),
+        telemetry: {
+          temperature: 29.8,
+          humidity: 58,
+          mq135: 440,
+          ldr: 310,
+          voltage: 12.4,
+          ultrasonic: 1.2,
+          irSensor1: 0,
+          irSensor2: 1,
+        },
+      },
+      {
+        deviceId: 'DEV-ITPARK-001',
+        name: 'IT Park East Area Hub',
+        zone: 'east',
+        location: 'IT Park Square, Indore',
+        parkingName: 'IT Park Smart Parking',
+        parkingAddress: 'IT Park Square, Indore',
+        lightPrefix: 'SL-E',
+        lightStart: 1,
+        lightLabel: 'IT Park Street',
+        coordinates: { lat: 22.732, lng: 75.915 },
+        status: 'online',
+        connectionType: 'http',
+        connectionKey: 'ITPARK-EAST-001',
+        firmwareVersion: '2.0.0',
+        batteryLevel: 94,
+        signalStrength: 96,
+        lastSeen: new Date(),
+        connectedAt: new Date(),
+        telemetry: {
+          temperature: 28.4,
+          humidity: 61,
+          mq135: 380,
+          ldr: 180,
+          voltage: 11.9,
+          ultrasonic: 5.5,
+          irSensor1: 1,
+          irSensor2: 1,
+        },
+      },
     ]
-    for (const zone of zones) {
-      for (let i = 0; i < 8; i++) {
-        const hasFault = Math.random() > 0.85
+
+    // --- LIGHTING DATA (aligned to area ESP32 coordinates + 1 each in south/west, total 10 lights) ---
+    const lightingData = []
+    for (const hub of areaHubs) {
+      const isDark = typeof hub.telemetry?.ldr === 'number' ? hub.telemetry.ldr <= 400 : false
+      for (let i = 0; i < 2; i++) {
         lightingData.push({
-          lightId: `SL-${zone[0].toUpperCase()}${String(lightCounter++).padStart(3, '0')}`,
-          location: `${zone.charAt(0).toUpperCase() + zone.slice(1)} Zone Street ${i + 1}`,
-          zone,
-          coordinates: getNearbyCoordinates(zone, lightCounter + 300, 0.018),
-          status: Math.random() > 0.3 ? 'on' : 'off',
-          autoMode: Math.random() > 0.2,
-          faultDetected: hasFault,
-          faultType: hasFault
-            ? faultTypes[Math.floor(Math.random() * 4) + 1]
-            : 'none',
-          energyUsage: Math.round((Math.random() * 5 + 0.5) * 100) / 100,
-          brightness: Math.floor(Math.random() * 40) + 60,
-          lastMaintenanceDate: new Date(
-            Date.now() - Math.random() * 90 * 24 * 60 * 60 * 1000
-          ),
+          lightId: `${hub.lightPrefix}${String(hub.lightStart + i).padStart(3, '0')}`,
+          location: `${hub.lightLabel} ${i + 1}`,
+          zone: hub.zone,
+          coordinates: {
+            lat: Number((hub.coordinates.lat + i * 0.0004).toFixed(6)),
+            lng: Number((hub.coordinates.lng + i * 0.0004).toFixed(6)),
+          },
+          status: hub.status === 'online' ? (isDark ? 'on' : 'off') : 'off',
+          autoMode: true,
+          faultDetected: false,
+          faultType: 'none',
+          energyUsage: isDark ? 2.8 : 0.4,
+          brightness: hub.status === 'online' && isDark ? 100 : 0,
+          lastMaintenanceDate: new Date(Date.now() - 15 * 24 * 60 * 60 * 1000),
         })
       }
     }
+    lightingData.push(
+      {
+        lightId: 'SL-S001',
+        location: 'South Colony Street 1',
+        zone: 'south',
+        coordinates: { lat: 22.705, lng: 75.89 },
+        status: 'on',
+        autoMode: true,
+        faultDetected: false,
+        faultType: 'none',
+        energyUsage: 2.1,
+        brightness: 85,
+        lastMaintenanceDate: new Date(Date.now() - 20 * 24 * 60 * 60 * 1000),
+      },
+      {
+        lightId: 'SL-W001',
+        location: 'West End Street 1',
+        zone: 'west',
+        coordinates: { lat: 22.738, lng: 75.845 },
+        status: 'off',
+        autoMode: true,
+        faultDetected: true,
+        faultType: 'power-issue',
+        energyUsage: 0.2,
+        brightness: 0,
+        lastMaintenanceDate: new Date(Date.now() - 45 * 24 * 60 * 60 * 1000),
+      }
+    )
+
     let createdLights = 0
     for (const l of lightingData) {
       const exists = await LightingData.findOne({ lightId: l.lightId })
@@ -344,129 +465,92 @@ const seed = async () => {
     }
     console.log(`💡 Street lights ready (${createdLights} created)`)
 
-    // --- IOT DEVICES ---
-    const iotDevices = [
-      {
-        deviceId: 'VIJAY_NAGAR_001',
-        name: 'indore',
-        type: 'esp32-weather',
-        zone: 'central',
-        location: 'Vijay Nagar, Indore',
-        coordinates: { lat: 22.7533, lng: 75.8937 },
-        status: 'offline',
-        connectionType: 'http',
-        connectionKey: '7d748f09546b2a9c',
-        firmwareVersion: '1.0.0',
-        batteryLevel: 100,
-        signalStrength: 100,
-      },
-      {
-        deviceId: 'DEV-TRAFFIC-CENTRAL-001',
-        name: 'Central Traffic Junction Sensor',
-        type: 'traffic-sensor',
-        zone: 'central',
-        location: 'MG Road Junction',
-        coordinates: getNearbyCoordinates('central', 500, 0.008),
-        status: 'online',
-        connectionType: 'socket',
-        connectionKey: 'TRAFFIC-CENTRAL-001',
-        firmwareVersion: '2.1.0',
-        batteryLevel: 86,
-        signalStrength: 91,
-        lastSeen: new Date(),
-        connectedAt: new Date(),
-        telemetry: {
-          vehicleCount: 182,
-          averageSpeed: 27,
-          congestionLevel: 'medium',
-        },
-      },
-      {
-        deviceId: 'DEV-WASTE-NORTH-001',
-        name: 'North Waste Fill Sensor',
-        type: 'waste-sensor',
-        zone: 'north',
-        location: 'Sector 1 Market',
-        coordinates: getNearbyCoordinates('north', 501, 0.008),
-        status: 'online',
-        connectionType: 'http',
-        connectionKey: 'WASTE-NORTH-001',
-        firmwareVersion: '1.8.2',
-        batteryLevel: 72,
-        signalStrength: 88,
-        lastSeen: new Date(),
-        connectedAt: new Date(),
-        telemetry: { fillLevel: 84, fillStatus: 'full', missedPickup: true },
-      },
-      {
-        deviceId: 'DEV-WATER-CENTRAL-001',
-        name: 'Central Water Meter',
-        type: 'water-meter',
-        zone: 'central',
-        location: 'Central Business District Pump House',
-        coordinates: getNearbyCoordinates('central', 502, 0.008),
-        status: 'online',
-        connectionType: 'mqtt',
-        connectionKey: 'WATER-CENTRAL-001',
-        firmwareVersion: '3.0.4',
-        batteryLevel: 94,
-        signalStrength: 96,
-        lastSeen: new Date(),
-        connectedAt: new Date(),
-        telemetry: { usage: 12096, pressure: 54, leakDetected: true },
-      },
-      {
-        deviceId: 'DEV-LIGHT-EAST-001',
-        name: 'East Lighting Controller',
-        type: 'lighting-controller',
-        zone: 'east',
-        location: 'East Township Lane 3',
-        coordinates: getNearbyCoordinates('east', 503, 0.008),
-        status: 'maintenance',
-        connectionType: 'socket',
-        connectionKey: 'LIGHT-EAST-001',
-        firmwareVersion: '1.4.7',
-        batteryLevel: 61,
-        signalStrength: 74,
-        lastSeen: new Date(Date.now() - 15 * 60 * 1000),
-        connectedAt: new Date(Date.now() - 4 * 60 * 60 * 1000),
-        telemetry: {
-          brightness: 68,
-          faultDetected: true,
-          faultType: 'flickering',
-        },
-      },
-      {
-        deviceId: 'DEV-AIR-WEST-001',
-        name: 'West Air Quality Node',
-        type: 'air-quality-sensor',
-        zone: 'west',
-        location: 'West Hills Monitoring Tower',
-        coordinates: getNearbyCoordinates('west', 504, 0.008),
-        status: 'offline',
-        connectionType: 'simulation',
-        connectionKey: 'AIR-WEST-001',
-        firmwareVersion: '1.1.3',
-        batteryLevel: 18,
-        signalStrength: 52,
-        lastSeen: new Date(Date.now() - 6 * 60 * 60 * 1000),
-        disconnectedAt: new Date(Date.now() - 6 * 60 * 60 * 1000),
-        telemetry: { value: 118, message: 'Battery low' },
-      },
-    ]
-    const iotDevicesForInsert = iotDevices.map(({ connectionKey, ...device }) => ({
-      ...device,
-      connectionKeyHash: connectionKey,
-    }))
+    // --- IOT DEVICES (multi-sensor area hubs) ---
     let createdDevices = 0
-    for (const d of iotDevicesForInsert) {
-      const exists = await IoTDevice.findOne({ deviceId: d.deviceId })
+    for (const hub of areaHubs) {
+      const exists = await IoTDevice.findOne({ deviceId: hub.deviceId })
       if (!exists) {
-        await IoTDevice.create(d)
+        await IoTDevice.create({
+          deviceId: hub.deviceId,
+          name: hub.name,
+          type: 'esp32-weather',
+          zone: hub.zone,
+          location: hub.location,
+          coordinates: hub.coordinates,
+          status: hub.status,
+          connectionType: hub.connectionType,
+          connectionKeyHash: hub.connectionKey,
+          firmwareVersion: hub.firmwareVersion,
+          batteryLevel: hub.batteryLevel,
+          signalStrength: hub.signalStrength,
+          lastSeen: hub.lastSeen || null,
+          connectedAt: hub.connectedAt || null,
+          telemetry: hub.telemetry || {},
+        })
         createdDevices++
       }
     }
     console.log(`📡 IoT devices ready (${createdDevices} created)`)
+
+    // --- WEATHER DATA (initial snapshot for online demo area hubs) ---
+    let createdWeather = 0
+    for (const hub of areaHubs) {
+      if (hub.status !== 'online' || !hub.telemetry) continue
+      const existingWeather = await WeatherData.countDocuments({ esp32_id: hub.deviceId })
+      if (existingWeather === 0) {
+        const rawMq = Number(hub.telemetry.mq135 || 400)
+        const aqi = rawMq <= 500 ? Math.round((rawMq / 500) * 50) : Math.round(50 + ((rawMq - 500) / 1000) * 100)
+        await WeatherData.create({
+          esp32_id: hub.deviceId,
+          zone: hub.zone,
+          temperature: hub.telemetry.temperature,
+          humidity: hub.telemetry.humidity,
+          aqi,
+          light_level: hub.telemetry.ldr,
+          timestamp: new Date(),
+        })
+        createdWeather++
+      }
+    }
+    console.log(`🌤️  Weather snapshots ready (${createdWeather} created)`)
+
+    // --- PARKING (1 location with 2 IR-tracked slots per ESP32 area hub) ---
+    let createdParking = 0
+    let createdParkingSlots = 0
+    for (const hub of areaHubs) {
+      let parkingLocation = await ParkingLocation.findOne({ name: hub.parkingName })
+      if (!parkingLocation) {
+        parkingLocation = await ParkingLocation.create({
+          name: hub.parkingName,
+          address: hub.parkingAddress,
+          latitude: hub.coordinates.lat,
+          longitude: hub.coordinates.lng,
+          allowedVehicles: ['car'],
+          totalSlots: { bike: 0, car: 2, truck: 0 },
+          isPaid: false,
+          pricePerHour: { bike: 0, car: 0, truck: 0 },
+          isActive: true,
+        })
+        createdParking++
+      }
+      const existingSlotsCount = await ParkingSlot.countDocuments({ parkingId: parkingLocation._id })
+      if (existingSlotsCount === 0) {
+        createdParkingSlots += await parkingService.autoCreateSlots(
+          parkingLocation._id,
+          parkingLocation.totalSlots,
+          parkingLocation.allowedVehicles
+        )
+        const createdSlots = await ParkingSlot.find({ parkingId: parkingLocation._id }).sort({ slotNumber: 1 })
+        const irVals = [hub.telemetry?.irSensor1, hub.telemetry?.irSensor2]
+        for (let idx = 0; idx < createdSlots.length && idx < 2; idx++) {
+          if (Number(irVals[idx]) === 1) {
+            createdSlots[idx].status = 'occupied'
+            await createdSlots[idx].save()
+          }
+        }
+      }
+    }
+    console.log(`🅿️  Parking ready (${createdParking} locations, ${createdParkingSlots} slots created)`)
 
     // --- INCIDENTS ---
     const incidentTypes = [
@@ -481,7 +565,7 @@ const seed = async () => {
     const statuses = ['open', 'in-progress', 'resolved']
 
     const incidents = []
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 5; i++) {
       const zone = zones[Math.floor(Math.random() * zones.length)]
       const status = statuses[Math.floor(Math.random() * statuses.length)]
       incidents.push({
@@ -558,46 +642,6 @@ const seed = async () => {
         zone: 'east',
         description:
           'Smoke and flames visible near the factory area. Fire brigade needed immediately.',
-      },
-      {
-        title: 'Signal malfunction at Gandhi Chowk',
-        category: 'traffic',
-        location: 'Gandhi Chowk, North Zone',
-        zone: 'north',
-        description:
-          'Traffic signal stuck on red for all directions. Heavy congestion building up.',
-      },
-      {
-        title: 'Sewage overflow in residential area',
-        category: 'water',
-        location: 'West Suburbs Block A',
-        zone: 'west',
-        description:
-          'Sewage water flooding the street near Block A. Health hazard for children and elderly.',
-      },
-      {
-        title: 'Hazardous waste dumped near park',
-        category: 'waste',
-        location: 'Riverside Park, South Zone',
-        zone: 'south',
-        description:
-          'Unidentified chemical containers dumped near the park entrance. Children play area affected.',
-      },
-      {
-        title: 'Flickering lights on Highway',
-        category: 'lighting',
-        location: 'Highway Toll Plaza, North Zone',
-        zone: 'north',
-        description:
-          'Multiple street lights flickering on the highway causing visibility issues at night.',
-      },
-      {
-        title: 'Road flooding due to pipeline burst',
-        category: 'water',
-        location: 'Central Business District',
-        zone: 'central',
-        description:
-          'Major water pipeline burst causing road flooding. Traffic diverted. Needs urgent repair.',
       },
     ]
 

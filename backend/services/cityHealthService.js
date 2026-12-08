@@ -1,8 +1,8 @@
 const axios = require('axios');
 
-// Ahmedabad, India coordinates
-const LATITUDE = 23.03;
-const LONGITUDE = 72.58;
+// Indore, India coordinates
+const LATITUDE = 22.7388;
+const LONGITUDE = 75.8904;
 
 // In-memory cache (10 min TTL)
 let cache = { data: null, expiry: 0 };
@@ -94,7 +94,7 @@ async function getCityHealthData() {
     const result = {
       weather,
       airQuality,
-      city: 'Ahmedabad',
+      city: 'Indore',
       updatedAt: new Date().toISOString()
     };
 

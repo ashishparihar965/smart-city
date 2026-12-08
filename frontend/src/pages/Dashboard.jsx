@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { dashboardAPI, announcementAPI, iotAPI } from '../services/api';
 import socketService from '../services/socket';
 import { useAuth } from '../context/AuthContext';
@@ -70,11 +70,68 @@ const Dashboard = () => {
     }
   }, [user]);
 
+  const lastSyncRef = useRef(0);
+  const syncTimerRef = useRef(null);
+
   useEffect(() => {
     fetchData();
+    socketService.connect();
+    if (user?.role === 'admin' || user?.role === 'operator') {
+      socketService.joinRoom('iot');
+    }
+
     const interval = setInterval(fetchData, 30000); // Auto-refresh every 30s
 
-    const onSync = () => fetchData();
+    const scheduleFetch = () => {
+      const now = Date.now();
+      const elapsed = now - lastSyncRef.current;
+      if (elapsed >= 5000) {
+        lastSyncRef.current = now;
+        fetchData();
+        return;
+      }
+      if (!syncTimerRef.current) {
+        syncTimerRef.current = setTimeout(() => {
+          syncTimerRef.current = null;
+          lastSyncRef.current = Date.now();
+          fetchData();
+        }, 5000 - elapsed);
+      }
+    };
+
+    const onPublicDeviceUpdate = (payload) => {
+      const dev = payload?.device;
+      if (!dev) return;
+
+      if (user?.role === 'user') {
+        const targetZone = dev.zone || 'central';
+        if (user?.zone && targetZone !== user.zone) return;
+        setPublicSensors((prev) => {
+          const idx = prev.findIndex((z) => z.zone === targetZone);
+          if (idx === -1) {
+            return [
+              ...prev,
+              {
+                zone: targetZone,
+                onlineBoards: dev.status === 'online' ? 1 : 0,
+                sensors: { ...(dev.telemetry || {}) },
+              },
+            ];
+          }
+          const next = [...prev];
+          next[idx] = {
+            ...next[idx],
+            onlineBoards: Math.max(next[idx].onlineBoards || 0, dev.status === 'online' ? 1 : 0),
+            sensors: { ...(next[idx].sensors || {}), ...(dev.telemetry || {}) },
+          };
+          return next;
+        });
+      } else {
+        scheduleFetch();
+      }
+    };
+
+    const onSync = () => scheduleFetch();
     const events = [
       'complaint_created',
       'complaint_assigned',
@@ -83,16 +140,25 @@ const Dashboard = () => {
       'emergency_sos',
       'emergency_update',
       'bins:update',
+      'lighting:update',
       'iot_device_event',
       'iot_sensor_alert',
+      'notification:new',
+      'weather:zone-update',
     ];
     events.forEach((ev) => socketService.on(ev, onSync));
+    socketService.on('iot:public-update', onPublicDeviceUpdate);
 
     return () => {
       clearInterval(interval);
+      if (syncTimerRef.current) {
+        clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
       events.forEach((ev) => socketService.off(ev, onSync));
+      socketService.off('iot:public-update', onPublicDeviceUpdate);
     };
-  }, [fetchData]);
+  }, [fetchData, user?.role, user?.zone]);
 
   const handleRefresh = () => {
     setRefreshing(true);

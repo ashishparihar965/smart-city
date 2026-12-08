@@ -64,7 +64,34 @@ const Weather = () => {
 
   // Real-time updates
   useEffect(() => {
-    const handleZoneUpdate = (data) => setZones(data);
+    socketService.connect();
+
+    const handleZoneUpdate = (data) => {
+      const list = Array.isArray(data) ? data : [];
+      setZones(list);
+      setHistory((prev) => {
+        const next = { ...prev };
+        list.forEach((item) => {
+          const key = item.esp32_id || item.zone;
+          if (!key) return;
+          const time = item.timestamp || new Date().toISOString();
+          const existing = next[key] || [];
+          if (existing.length > 0 && existing[existing.length - 1].time === time) return;
+          next[key] = [
+            ...existing.slice(-199),
+            {
+              time,
+              temperature: item.temperature,
+              humidity: item.humidity,
+              aqi: item.aqi,
+              light_level: item.light_level,
+              is_daytime: item.is_daytime,
+            },
+          ];
+        });
+        return next;
+      });
+    };
     const handleCityUpdate = (data) => setCityWeather(data);
 
     socketService.on('weather:zone-update', handleZoneUpdate);

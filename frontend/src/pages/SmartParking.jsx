@@ -175,12 +175,32 @@ export default function SmartParking() {
     if (tab === 'bookings') fetchBookings()
   }, [tab, fetchBookings])
 
+  const fetchSlots = useCallback(async (vehicleType) => {
+    if (!selectedLocation) return
+    try {
+      const res = await parkingAPI.getSlots(selectedLocation._id, { vehicleType })
+      setSlots(res.data.data || [])
+    } catch (err) {
+      console.error('Error fetching slots:', err)
+    }
+  }, [selectedLocation])
+
   // Socket updates
   useEffect(() => {
-    const handler = () => fetchLocations()
+    socketService.connect()
+    const handler = (payload) => {
+      fetchLocations()
+      if (selectedLocation?._id && (!payload?.parkingId || payload.parkingId === selectedLocation._id)) {
+        fetchSlots(bookingForm.vehicleType)
+      }
+    }
     socketService.on('parking:global_update', handler)
-    return () => socketService.off('parking:global_update', handler)
-  }, [fetchLocations])
+    socketService.on('parking:slot_update', handler)
+    return () => {
+      socketService.off('parking:global_update', handler)
+      socketService.off('parking:slot_update', handler)
+    }
+  }, [fetchLocations, fetchSlots, selectedLocation?._id, bookingForm.vehicleType])
 
   // ── Select location for booking ────────────────────────────
   const selectLocation = async (loc) => {
@@ -195,16 +215,6 @@ export default function SmartParking() {
     // Fetch slots
     try {
       const res = await parkingAPI.getSlots(loc._id, { vehicleType: 'car' })
-      setSlots(res.data.data || [])
-    } catch (err) {
-      console.error('Error fetching slots:', err)
-    }
-  }
-
-  const fetchSlots = async (vehicleType) => {
-    if (!selectedLocation) return
-    try {
-      const res = await parkingAPI.getSlots(selectedLocation._id, { vehicleType })
       setSlots(res.data.data || [])
     } catch (err) {
       console.error('Error fetching slots:', err)

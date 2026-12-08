@@ -49,6 +49,7 @@ async function processSensorAlerts(device, telemetry) {
           alert,
           timestamp: new Date().toISOString(),
         })
+        io.to('role:admin').to('role:operator').emit('notification:new', { alert })
       }
     } catch (err) {
       console.error('Sensor alert creation error:', err.message)
@@ -65,7 +66,8 @@ router.use((req, res, next) => {
   const timestamp = new Date().toLocaleTimeString('en-IN', { hour12: false })
   const ip = req.ip || req.connection?.remoteAddress || '?'
   const user = req.user ? `${req.user.name}(${req.user.role})` : 'anonymous'
-  const deviceKey = req.headers['x-device-key'] ? `key:${req.headers['x-device-key'].slice(0, 6)}...` : ''
+  const providedKey = extractDeviceKey(req.body, req.headers)
+  const deviceKey = providedKey ? `key:${providedKey.slice(0, 6)}...` : ''
   const bodySnippet = req.body && Object.keys(req.body).length > 0
     ? ` body:${JSON.stringify(req.body).slice(0, 120)}`
     : ''
@@ -118,23 +120,131 @@ const emitDeviceEvent = (event, device, extra = {}) => {
   const io = getIo()
   if (!io || !device) return
 
+  const serialized = serializeDevice(device)
   const payload = {
     event,
-    device: serializeDevice(device),
+    device: serialized,
     timestamp: new Date().toISOString(),
     ...extra,
   }
 
   io.to('iot').emit('iot_device_event', payload)
   io.to(`device:${device.deviceId}`).emit('iot_device_event', payload)
+
+  // Public-safe live update for authenticated Citizen / Operator / Admin dashboards & map
+  io.to('role:user')
+    .to('role:operator')
+    .to('role:admin')
+    .emit('iot:public-update', {
+      event,
+      device: {
+        deviceId: serialized.deviceId,
+        name: serialized.name,
+        type: serialized.type,
+        zone: serialized.zone,
+        location: serialized.location,
+        coordinates: serialized.coordinates,
+        status: serialized.status,
+        healthStatus: serialized.healthStatus,
+        lastSeen: serialized.lastSeen,
+        telemetry: serialized.telemetry,
+      },
+      timestamp: payload.timestamp,
+    })
 }
 
-const verifyDeviceKey = async (device, payload = {}, headers = {}) => {
-  const providedKey = String(
-    payload.connectionKey || payload.deviceKey || headers['x-device-key'] || ''
+const extractDeviceKey = (payload = {}, headers = {}) => {
+  const authHeader = String(headers.authorization || '').trim()
+  const bearerKey = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : authHeader
+
+  return String(
+    headers['x-device-key'] ||
+      headers['x-api-key'] ||
+      bearerKey ||
+      payload.connectionKey ||
+      payload.deviceKey ||
+      payload.securityKey ||
+      payload.apiKey ||
+      payload.key ||
+      ''
   ).trim()
-  if (!providedKey) return false
-  return device.compareKey(providedKey)
+}
+
+const findDeviceByKey = async (providedKey) => {
+  if (!providedKey) return null
+  const candidates = await IoTDevice.find({ connectionKeyHash: { $ne: '' } }).sort({ updatedAt: -1 })
+  for (const candidate of candidates) {
+    if (await candidate.compareKey(providedKey)) {
+      return candidate
+    }
+  }
+  return null
+}
+
+const resolveDeviceByIdOrKey = async (
+  rawDeviceId,
+  payload = {},
+  headers = {},
+  { allowKeyOnlyFallback = false } = {}
+) => {
+  const providedKey = extractDeviceKey(payload, headers)
+  const normalizedId = rawDeviceId ? normalizeDeviceId(rawDeviceId) : ''
+  const byId = normalizedId ? await IoTDevice.findOne({ deviceId: normalizedId }) : null
+
+  if (byId && providedKey && (await byId.compareKey(providedKey))) {
+    return { device: byId }
+  }
+
+  if (allowKeyOnlyFallback && providedKey) {
+    const matchedByKey = await findDeviceByKey(providedKey)
+    if (matchedByKey) {
+      return { device: matchedByKey }
+    }
+  }
+
+  if (!byId && !allowKeyOnlyFallback) {
+    return { error: { status: 404, message: 'Device not found.' } }
+  }
+
+  return {
+    error: {
+      status: 403,
+      message: providedKey
+        ? 'Invalid device key. No registered device matches the provided security key.'
+        : 'Invalid or missing device key. Send your API key in the x-device-key header.',
+    },
+  }
+}
+
+const ESP32_META_KEYS = new Set([
+  'esp32_id',
+  'deviceId',
+  'device_id',
+  'location',
+  'connectionKey',
+  'deviceKey',
+  'securityKey',
+  'apiKey',
+  'key',
+])
+
+const extractEsp32SensorData = (body = {}) => {
+  if (body.data && typeof body.data === 'object' && !Array.isArray(body.data)) {
+    return body.data
+  }
+  if (body.telemetry && typeof body.telemetry === 'object' && !Array.isArray(body.telemetry)) {
+    return body.telemetry
+  }
+
+  const direct = {}
+  for (const [k, v] of Object.entries(body)) {
+    if (!ESP32_META_KEYS.has(k) && v !== undefined && v !== null && v !== '') {
+      direct[k] = v
+    }
+  }
+  return Object.keys(direct).length > 0 ? direct : null
 }
 
 const buildDeviceSummary = async () => {
@@ -340,15 +450,9 @@ router.post('/devices/register', auth, roleCheck('admin'), validate(registerDevi
 // POST /api/iot/devices/:deviceId/connect
 router.post('/devices/:deviceId/connect', async (req, res, next) => {
   try {
-    const device = await IoTDevice.findOne({
-      deviceId: normalizeDeviceId(req.params.deviceId),
-    })
-    if (!device) {
-      return res.status(404).json({ success: false, message: 'Device not found.' })
-    }
-    const keyValid = await verifyDeviceKey(device, req.body, req.headers)
-    if (!keyValid) {
-      return res.status(403).json({ success: false, message: 'Invalid device key.' })
+    const { device, error } = await resolveDeviceByIdOrKey(req.params.deviceId, req.body, req.headers)
+    if (error) {
+      return res.status(error.status).json({ success: false, message: error.message })
     }
 
     device.status = 'online'
@@ -375,15 +479,9 @@ router.post('/devices/:deviceId/connect', async (req, res, next) => {
 // POST /api/iot/devices/:deviceId/heartbeat
 router.post('/devices/:deviceId/heartbeat', async (req, res, next) => {
   try {
-    const device = await IoTDevice.findOne({
-      deviceId: normalizeDeviceId(req.params.deviceId),
-    })
-    if (!device) {
-      return res.status(404).json({ success: false, message: 'Device not found.' })
-    }
-    const keyValid = await verifyDeviceKey(device, req.body, req.headers)
-    if (!keyValid) {
-      return res.status(403).json({ success: false, message: 'Invalid device key.' })
+    const { device, error } = await resolveDeviceByIdOrKey(req.params.deviceId, req.body, req.headers)
+    if (error) {
+      return res.status(error.status).json({ success: false, message: error.message })
     }
 
     device.status = 'online'
@@ -406,15 +504,9 @@ router.post('/devices/:deviceId/heartbeat', async (req, res, next) => {
 // POST /api/iot/devices/:deviceId/telemetry
 router.post('/devices/:deviceId/telemetry', async (req, res, next) => {
   try {
-    const device = await IoTDevice.findOne({
-      deviceId: normalizeDeviceId(req.params.deviceId),
-    })
-    if (!device) {
-      return res.status(404).json({ success: false, message: 'Device not found.' })
-    }
-    const keyValid = await verifyDeviceKey(device, req.body, req.headers)
-    if (!keyValid) {
-      return res.status(403).json({ success: false, message: 'Invalid device key.' })
+    const { device, error } = await resolveDeviceByIdOrKey(req.params.deviceId, req.body, req.headers)
+    if (error) {
+      return res.status(error.status).json({ success: false, message: error.message })
     }
 
     const telemetry = pickTelemetry(req.body.telemetry)
@@ -456,15 +548,9 @@ router.post('/devices/:deviceId/telemetry', async (req, res, next) => {
 // POST /api/iot/devices/:deviceId/disconnect
 router.post('/devices/:deviceId/disconnect', async (req, res, next) => {
   try {
-    const device = await IoTDevice.findOne({
-      deviceId: normalizeDeviceId(req.params.deviceId),
-    })
-    if (!device) {
-      return res.status(404).json({ success: false, message: 'Device not found.' })
-    }
-    const keyValid = await verifyDeviceKey(device, req.body, req.headers)
-    if (!keyValid) {
-      return res.status(403).json({ success: false, message: 'Invalid device key.' })
+    const { device, error } = await resolveDeviceByIdOrKey(req.params.deviceId, req.body, req.headers)
+    if (error) {
+      return res.status(error.status).json({ success: false, message: error.message })
     }
 
     device.status = 'offline'
@@ -502,32 +588,20 @@ router.post('/devices/:deviceId/disconnect', async (req, res, next) => {
 // }
 router.post('/esp32/data', async (req, res, next) => {
   try {
-    const { esp32_id, location, data } = req.body
+    const rawDeviceId = req.body.esp32_id || req.body.deviceId || req.body.device_id
+    const location = req.body.location
+    const data = extractEsp32SensorData(req.body)
 
-    if (!esp32_id) {
-      return res.status(400).json({ success: false, message: 'esp32_id is required.' })
-    }
-    if (!data || typeof data !== 'object') {
+    if (!data) {
       return res.status(400).json({ success: false, message: 'data object is required.' })
     }
 
-    // Find device by deviceId (normalized)
-    const deviceId = normalizeDeviceId(esp32_id)
-    const device = await IoTDevice.findOne({ deviceId })
-    if (!device) {
-      return res.status(404).json({
-        success: false,
-        message: `Device "${esp32_id}" not registered. Register it first in the admin panel.`
-      })
-    }
-
-    // Authenticate via x-device-key header
-    const keyValid = await verifyDeviceKey(device, req.body, req.headers)
-    if (!keyValid) {
-      return res.status(403).json({
-        success: false,
-        message: 'Invalid or missing device key. Send your API key in the x-device-key header.'
-      })
+    // Match by deviceId + key first, then fall back to matching whichever registered device owns the security key
+    const { device, error } = await resolveDeviceByIdOrKey(rawDeviceId, req.body, req.headers, {
+      allowKeyOnlyFallback: true,
+    })
+    if (error) {
+      return res.status(error.status).json({ success: false, message: error.message })
     }
 
     // Build telemetry from ALL data fields (auto-detect sensors + normalize legacy aliases)
@@ -543,7 +617,15 @@ router.post('/esp32/data', async (req, res, next) => {
       ...telemetry,
     }
     if (location) {
-      device.location = location
+      const normalizedZone = String(location).trim().toLowerCase()
+      if (['north', 'south', 'east', 'west', 'central'].includes(normalizedZone)) {
+        device.zone = normalizedZone
+        if (!device.location) {
+          device.location = location
+        }
+      } else {
+        device.location = String(location).trim()
+      }
     }
     await device.save()
 
@@ -677,14 +759,151 @@ router.post('/esp32/data', async (req, res, next) => {
       }
     }
 
-    // ═══ INTEGRATION 3: IR sensors → Traffic / Motion telemetry ═══
+    // ═══ INTEGRATION 3: IR sensors → Smart Parking Slots & Motion telemetry ═══
     if (telemetry.irSensor1 !== undefined || telemetry.irSensor2 !== undefined) {
       integrations.push(`ir:irSensor1=${telemetry.irSensor1 ?? '-'},irSensor2=${telemetry.irSensor2 ?? '-'}`)
+      try {
+        const ParkingLocation = require('../models/ParkingLocation')
+        const ParkingSlot = require('../models/ParkingSlot')
+
+        // Find nearest active parking location to this ESP32, or fallback to latest active parking
+        const activeLocations = await ParkingLocation.find({ isActive: true }).sort({ createdAt: -1 }).lean()
+        let parking = activeLocations[0] || null
+        if (activeLocations.length > 1 && device.coordinates?.lat != null && device.coordinates?.lng != null) {
+          let minDist = Infinity
+          for (const loc of activeLocations) {
+            const dLat = loc.latitude - device.coordinates.lat
+            const dLng = loc.longitude - device.coordinates.lng
+            const dist = Math.sqrt(dLat * dLat + dLng * dLng)
+            if (dist < minDist) {
+              minDist = dist
+              parking = loc
+            }
+          }
+        }
+
+        if (parking) {
+          const slots = await ParkingSlot.find({ parkingId: parking._id }).sort({ slotNumber: 1 })
+          const sensorValues = [telemetry.irSensor1, telemetry.irSensor2]
+          const now = new Date()
+
+          for (let idx = 0; idx < 2 && idx < slots.length; idx++) {
+            const irVal = sensorValues[idx]
+            if (irVal === undefined || irVal === null) continue
+            const slot = slots[idx]
+            const isOccupied = Number(irVal) === 1
+            const nextStatus = isOccupied ? 'occupied' : 'available'
+
+            // Preserve active (non-expired) reservation lock while slot is still empty
+            if (!isOccupied && slot.status === 'reserved' && slot.lockedUntil && slot.lockedUntil > now) {
+              continue
+            }
+
+            if (slot.status !== nextStatus) {
+              slot.status = nextStatus
+              if (!isOccupied) {
+                slot.lockedBy = null
+                slot.lockedUntil = null
+              }
+              await slot.save()
+
+              const parkingIdStr = parking._id.toString()
+              if (io) {
+                const eventPayload = {
+                  slotId: slot._id,
+                  slotNumber: slot.slotNumber,
+                  vehicleType: slot.vehicleType,
+                  status: slot.status,
+                  source: 'esp32',
+                }
+                io.to(`parking:${parkingIdStr}`).emit('parking:slot_update', eventPayload)
+                io.emit('parking:global_update', { parkingId: parkingIdStr, ...eventPayload })
+              }
+              integrations.push(`parking:${slot.slotNumber}→${slot.status}`)
+            }
+          }
+        }
+      } catch (parkingErr) {
+        console.error('ESP32→Parking integration error:', parkingErr.message)
+      }
     }
 
-    // ═══ INTEGRATION 4: Voltage telemetry ═══
-    if (telemetry.voltage !== undefined) {
-      integrations.push(`voltage:${telemetry.voltage}V`)
+    // ═══ INTEGRATION 4: LDR + Voltage → Area Street Lights ═══
+    if (telemetry.ldr !== undefined || telemetry.voltage !== undefined) {
+      if (telemetry.voltage !== undefined) {
+        integrations.push(`voltage:${telemetry.voltage}V`)
+      }
+      try {
+        const LightingData = require('../models/LightingData')
+        const allLights = await LightingData.find()
+        let areaLights = []
+
+        if (device.coordinates?.lat != null && device.coordinates?.lng != null) {
+          areaLights = allLights.filter((l) => {
+            if (l.coordinates?.lat == null || l.coordinates?.lng == null) return false
+            const dLat = l.coordinates.lat - device.coordinates.lat
+            const dLng = l.coordinates.lng - device.coordinates.lng
+            return Math.sqrt(dLat * dLat + dLng * dLng) <= 0.012
+          })
+        }
+        if (areaLights.length === 0) {
+          areaLights = allLights.filter((l) => l.zone === (device.zone || 'central'))
+        }
+
+        let updatedLights = 0
+        const darkThreshold = SENSORS.ldr?.thresholds?.darkThreshold ?? 400
+        const warnLowV = SENSORS.voltage?.thresholds?.warnLow ?? 3.0
+        const warnHighV = SENSORS.voltage?.thresholds?.warnHigh ?? 14.5
+
+        for (const light of areaLights) {
+          let changed = false
+
+          if (telemetry.ldr !== undefined && light.autoMode) {
+            const nextStatus = Number(telemetry.ldr) <= darkThreshold ? 'on' : 'off'
+            const nextBrightness = nextStatus === 'on' ? 100 : 0
+            if (light.status !== nextStatus || light.brightness !== nextBrightness) {
+              light.status = nextStatus
+              light.brightness = nextBrightness
+              changed = true
+            }
+          }
+
+          if (telemetry.voltage !== undefined) {
+            const v = Number(telemetry.voltage)
+            if (Number.isFinite(v)) {
+              if (v < warnLowV || v > warnHighV) {
+                if (!light.faultDetected || light.faultType !== 'power-issue') {
+                  light.faultDetected = true
+                  light.faultType = 'power-issue'
+                  changed = true
+                }
+              } else if (light.faultDetected && light.faultType === 'power-issue') {
+                light.faultDetected = false
+                light.faultType = 'none'
+                changed = true
+              }
+            }
+          }
+
+          if (changed) {
+            await light.save()
+            updatedLights++
+          }
+        }
+
+        if (updatedLights > 0) {
+          integrations.push(`lighting:${updatedLights}updated`)
+          if (io) {
+            io.emit('lighting:update', {
+              zone: device.zone || 'central',
+              esp32_id: device.deviceId,
+              updated: updatedLights,
+            })
+          }
+        }
+      } catch (lightErr) {
+        console.error('ESP32→Lighting integration error:', lightErr.message)
+      }
     }
 
     // Detect connected sensors for response

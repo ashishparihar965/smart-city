@@ -5,7 +5,7 @@ import { Crosshair, MapPin, Navigation, X } from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
 import './LocationPickerModal.css'
 
-const DEFAULT_CENTER = [23.03, 72.58]
+const DEFAULT_CENTER = [22.7388, 75.8904]
 
 const normalizeCoordinates = (coords) => {
   if (!coords) return null

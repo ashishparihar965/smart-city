@@ -114,6 +114,21 @@ const IoTDevices = () => {
         copy[index] = device
         return copy
       })
+      setHistoryModal((prev) => {
+        if (!prev.open || prev.device?.deviceId !== device.deviceId) return prev
+        const point = {
+          time: new Date(payload.timestamp || device.lastSeen || Date.now()).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+          ...normalizeTelemetry(device.telemetry || {}),
+        }
+        return {
+          ...prev,
+          device,
+          logs: [...prev.logs.slice(-199), point],
+        }
+      })
     }
 
     const onSensorAlert = (payload) => {

@@ -40,6 +40,7 @@ const Lighting = () => {
   useEffect(() => { fetchData(); }, [fetchData]);
 
   useEffect(() => {
+    socketService.connect();
     const onLighting = () => fetchData();
     socketService.on('lighting:update', onLighting);
     return () => socketService.off('lighting:update', onLighting);

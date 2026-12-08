@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import { mapAPI, complaintAPI } from '../services/api'
+import { useAuth } from '../context/AuthContext'
 import socketService from '../services/socket'
 import { detectSensors } from '../config/sensors'
 import { MapPin, Filter, RefreshCw, AlertTriangle, Wifi, MessageSquare, Siren } from 'lucide-react'
@@ -30,14 +31,14 @@ const icons = {
   emergency: createIcon('#a855f7'),
 }
 
-const AHMEDABAD_CENTER = [23.03, 72.58]
+const INDORE_CENTER = [22.7388, 75.8904]
 
 const ZONE_CENTERS = {
-  north: { lat: 23.08, lng: 72.58 },
-  south: { lat: 22.97, lng: 72.58 },
-  east: { lat: 23.03, lng: 72.64 },
-  west: { lat: 23.03, lng: 72.52 },
-  central: { lat: 23.03, lng: 72.58 },
+  north: { lat: 22.7788, lng: 75.8904 },
+  south: { lat: 22.6988, lng: 75.8904 },
+  east: { lat: 22.7388, lng: 75.9304 },
+  west: { lat: 22.7388, lng: 75.8504 },
+  central: { lat: 22.7388, lng: 75.8904 },
 }
 
 const toNumberOrNull = (value) => {
@@ -64,7 +65,7 @@ const resolveComplaintCoordinates = (complaint) => {
     return { lat, lng }
   }
 
-  const zoneCenter = ZONE_CENTERS[complaint?.zone] || { lat: AHMEDABAD_CENTER[0], lng: AHMEDABAD_CENTER[1] }
+  const zoneCenter = ZONE_CENTERS[complaint?.zone] || { lat: INDORE_CENTER[0], lng: INDORE_CENTER[1] }
   const seed = `${complaint?._id || complaint?.title || complaint?.location || 'complaint'}`
   const { latOffset, lngOffset } = getStableOffset(seed)
 
@@ -119,10 +120,14 @@ const LiveMap = () => {
     }
   }, [filter])
 
+  const { isAdmin, isOperator } = useAuth()
+
   useEffect(() => {
     fetchData()
     socketService.connect()
-    socketService.joinRoom('iot')
+    if (isAdmin || isOperator) {
+      socketService.joinRoom('iot')
+    }
 
     const onDeviceEvent = (payload) => {
       const updated = payload?.device
@@ -130,7 +135,10 @@ const LiveMap = () => {
       setData((prev) => {
         const list = prev.devices || []
         const idx = list.findIndex((d) => d.deviceId === updated.deviceId)
-        if (idx === -1) return prev
+        if (idx === -1) {
+          if (updated.coordinates?.lat == null || updated.coordinates?.lng == null) return prev
+          return { ...prev, devices: [updated, ...list] }
+        }
         const nextDevices = [...list]
         nextDevices[idx] = { ...nextDevices[idx], ...updated }
         return { ...prev, devices: nextDevices }
@@ -149,14 +157,16 @@ const LiveMap = () => {
     ]
 
     socketService.on('iot_device_event', onDeviceEvent)
+    socketService.on('iot:public-update', onDeviceEvent)
     syncEvents.forEach((ev) => socketService.on(ev, onRefresh))
     const interval = setInterval(fetchData, 30000)
     return () => {
       socketService.off('iot_device_event', onDeviceEvent)
+      socketService.off('iot:public-update', onDeviceEvent)
       syncEvents.forEach((ev) => socketService.off(ev, onRefresh))
       clearInterval(interval)
     }
-  }, [fetchData])
+  }, [fetchData, isAdmin, isOperator])
 
   const allMarkers = []
 
@@ -266,7 +276,7 @@ const LiveMap = () => {
 
       {/* Map */}
       <div className="card" style={{ padding: 0, overflow: 'hidden', borderRadius: 'var(--radius-lg)', height: 'calc(100vh - 280px)', minHeight: 450 }}>
-        <MapContainer center={AHMEDABAD_CENTER} zoom={12} style={{ height: '100%', width: '100%' }} scrollWheelZoom>
+        <MapContainer center={INDORE_CENTER} zoom={12} style={{ height: '100%', width: '100%' }} scrollWheelZoom>
           <TileLayer
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
