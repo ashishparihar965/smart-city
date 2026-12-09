@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { trafficAPI } from '../services/api';
+import socketService from '../services/socket';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { RefreshCw, AlertTriangle, MapPin, Timer, Activity } from 'lucide-react';
@@ -44,6 +45,13 @@ const CitizenTraffic = () => {
   }, []);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+
+  useEffect(() => {
+    socketService.connect();
+    const onTraffic = () => fetchData();
+    socketService.on('traffic:update', onTraffic);
+    return () => socketService.off('traffic:update', onTraffic);
+  }, [fetchData]);
 
   useEffect(() => {
     if (navigator.geolocation) {

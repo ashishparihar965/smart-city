@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { alertAPI } from '../services/api';
 import socketService from '../services/socket';
 import { useAuth } from '../context/AuthContext';
@@ -27,7 +27,7 @@ const Alerts = () => {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState({ module: '', type: '' });
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const params = { limit: 100 };
       if (filter.module) params.module = filter.module;
@@ -40,9 +40,9 @@ const Alerts = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter.module, filter.type]);
 
-  useEffect(() => { fetchData(); }, [filter]);
+  useEffect(() => { fetchData(); }, [fetchData]);
 
   useEffect(() => {
     const onNotification = () => {
@@ -58,7 +58,7 @@ const Alerts = () => {
       socketService.off('notification:new', onNotification);
       socketService.off('iot_sensor_alert', onNotification);
     };
-  }, [filter.module, filter.type]);
+  }, [fetchData]);
 
   const handleMarkRead = async (id) => {
     try {

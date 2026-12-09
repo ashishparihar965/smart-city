@@ -114,7 +114,7 @@ const Complaints = () => {
     };
   }, [user, fetchData, toast]);
 
-  useEffect(() => { fetchData(); }, [filter]);
+  useEffect(() => { fetchData(); }, [fetchData]);
 
   // Create complaint (citizen only) — with image upload
   const handleCreate = async (e) => {

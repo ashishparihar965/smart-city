@@ -142,7 +142,7 @@ const EmergencyPage = () => {
       </div>
 
       {/* Stats */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '1rem' }}>
         {[
           { label: 'Active', value: stats.active || 0, color: '#ef4444', icon: <AlertTriangle size={18} /> },
           { label: 'Responding', value: stats.responding || 0, color: '#f59e0b', icon: <Timer size={18} /> },

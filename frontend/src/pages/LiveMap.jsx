@@ -132,6 +132,13 @@ const LiveMap = () => {
     const onDeviceEvent = (payload) => {
       const updated = payload?.device
       if (!updated?.deviceId) return
+      if (payload?.event === 'device_removed') {
+        setData((prev) => ({
+          ...prev,
+          devices: (prev.devices || []).filter((d) => d.deviceId !== updated.deviceId),
+        }))
+        return
+      }
       setData((prev) => {
         const list = prev.devices || []
         const idx = list.findIndex((d) => d.deviceId === updated.deviceId)

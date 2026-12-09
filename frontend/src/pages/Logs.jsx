@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { logAPI } from '../services/api';
 import {
   ScrollText, Clock, User, RefreshCw, Filter
@@ -11,7 +11,7 @@ const Logs = () => {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState({ module: '', page: 1 });
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const params = { page: filter.page, limit: 30 };
       if (filter.module) params.module = filter.module;
@@ -23,9 +23,9 @@ const Logs = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter.page, filter.module]);
 
-  useEffect(() => { fetchData(); }, [filter]);
+  useEffect(() => { fetchData(); }, [fetchData]);
 
   if (loading) return <div className="loading-container"><div className="spinner" /></div>;
 
@@ -55,8 +55,8 @@ const Logs = () => {
       <div className="filter-bar">
         <select value={filter.module} onChange={e => setFilter(f => ({ ...f, module: e.target.value, page: 1 }))}>
           <option value="">All Modules</option>
-          {['traffic', 'waste', 'water', 'lighting', 'emergency', 'auth', 'system', 'dashboard'].map(m => (
-            <option key={m} value={m}>{m.charAt(0).toUpperCase() + m.slice(1)}</option>
+          {['traffic', 'waste', 'water', 'lighting', 'emergency', 'iot', 'parking', 'complaints', 'auth', 'system', 'dashboard'].map(m => (
+            <option key={m} value={m}>{m.toUpperCase() === 'IOT' ? 'IoT' : m.charAt(0).toUpperCase() + m.slice(1)}</option>
           ))}
         </select>
       </div>

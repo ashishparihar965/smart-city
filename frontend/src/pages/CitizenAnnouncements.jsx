@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { announcementAPI } from '../services/api';
+import socketService from '../services/socket';
 import { useAuth } from '../context/AuthContext';
 import AnnouncementCard from '../components/AnnouncementCard';
 import { RefreshCw, AlertCircle } from 'lucide-react';
@@ -11,7 +12,7 @@ const CitizenAnnouncements = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const fetchAnnouncements = async () => {
+  const fetchAnnouncements = useCallback(async () => {
     try {
       const res = await announcementAPI.getAll({ status: 'active' });
       const filtered = res.data.data.filter(a => a.zones.includes(user?.zone) || a.zones.includes('all'));
@@ -25,13 +26,19 @@ const CitizenAnnouncements = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [user?.zone]);
 
   useEffect(() => {
     fetchAnnouncements();
+    socketService.connect();
+    const onAnnouncement = () => fetchAnnouncements();
+    socketService.on('announcement:update', onAnnouncement);
     const interval = setInterval(fetchAnnouncements, 60000); // Auto-refresh every 60s
-    return () => clearInterval(interval);
-  }, [user?.zone]);
+    return () => {
+      socketService.off('announcement:update', onAnnouncement);
+      clearInterval(interval);
+    };
+  }, [fetchAnnouncements]);
 
   const handleRefresh = () => {
     setRefreshing(true);

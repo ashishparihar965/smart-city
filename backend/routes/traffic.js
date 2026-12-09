@@ -8,6 +8,7 @@ const TrafficSimulation = require('../models/TrafficSimulation');
 const ActivityLog = require('../models/ActivityLog');
 const auth = require('../middleware/auth');
 const roleCheck = require('../middleware/roleCheck');
+const { getIo } = require('../utils/socket');
 const router = express.Router();
 
 // Multer config for simulation image uploads
@@ -99,6 +100,9 @@ router.post('/register', auth, roleCheck('admin'), async (req, res, next) => {
       module: 'traffic',
       details: `Registered signal "${signal.name}" at (${signal.latitude}, ${signal.longitude}) with directions: ${signal.directions.join(', ')}`
     });
+
+    const io = getIo();
+    if (io) io.emit('traffic:update', { event: 'registered', signal });
 
     res.status(201).json({ success: true, data: signal });
   } catch (error) {
@@ -202,6 +206,9 @@ router.post('/manual-control', auth, roleCheck('admin'), async (req, res, next) 
       module: 'traffic',
       details: `Manually set signal "${signal.name}" to group ${activeGroup} (${signal.groups[activeGroup].join(', ')})`
     });
+
+    const io = getIo();
+    if (io) io.emit('traffic:update', { event: 'manual-control', signal });
 
     res.json({ success: true, data: signal, message: `Group ${activeGroup} activated manually.` });
   } catch (error) {
@@ -341,6 +348,9 @@ router.post('/simulate', auth, roleCheck('admin'), upload.any(), async (req, res
       details: `Real YOLO detection on "${signal.name}": ${totalCount} vehicles detected, Group ${maxGroupIdx} (${signal.groups[maxGroupIdx].join(', ')}) = GREEN, Density: ${density}`
     });
 
+    const io = getIo();
+    if (io) io.emit('traffic:update', { event: 'simulated', signalId: signal._id });
+
     res.json({
       success: true,
       data: {
@@ -384,6 +394,9 @@ router.delete('/:id', auth, roleCheck('admin'), async (req, res, next) => {
       module: 'traffic',
       details: `Deleted signal "${signal.name}"`
     });
+
+    const io = getIo();
+    if (io) io.emit('traffic:update', { event: 'deleted', signalId: req.params.id });
 
     res.json({ success: true, message: 'Signal deleted.' });
   } catch (error) {

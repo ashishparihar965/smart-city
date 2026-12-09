@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { trafficAPI } from '../services/api';
+import socketService from '../services/socket';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import LocationPickerModal from '../components/LocationPickerModal';
@@ -50,6 +51,13 @@ const AdminTraffic = () => {
   }, []);
 
   useEffect(() => { fetchSignals(); }, [fetchSignals]);
+
+  useEffect(() => {
+    socketService.connect();
+    const onTraffic = () => fetchSignals();
+    socketService.on('traffic:update', onTraffic);
+    return () => socketService.off('traffic:update', onTraffic);
+  }, [fetchSignals]);
 
   // Countdown timers
   useEffect(() => {

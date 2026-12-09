@@ -107,6 +107,13 @@ const IoTDevices = () => {
     const onDeviceEvent = (payload) => {
       const device = payload?.device
       if (!device?.deviceId) return
+      if (payload?.event === 'device_removed') {
+        setDevices((prev) => prev.filter((item) => item.deviceId !== device.deviceId))
+        setHistoryModal((prev) =>
+          prev.open && prev.device?.deviceId === device.deviceId ? { ...prev, open: false } : prev
+        )
+        return
+      }
       setDevices((prev) => {
         const index = prev.findIndex((item) => item.deviceId === device.deviceId)
         if (index === -1) return [device, ...prev]
@@ -131,6 +138,14 @@ const IoTDevices = () => {
       })
     }
 
+    const onThresholdsUpdated = (payload) => {
+      if (!payload?.sensorKey || !payload?.thresholds) return
+      setServerThresholds((prev) => ({
+        ...prev,
+        [payload.sensorKey]: { ...payload.thresholds },
+      }))
+    }
+
     const onSensorAlert = (payload) => {
       const title = payload?.alert?.title
       if (title) addToast(title, payload?.alert?.type === 'critical' ? 'error' : 'info')
@@ -138,11 +153,13 @@ const IoTDevices = () => {
 
     socketService.on('iot_device_event', onDeviceEvent)
     socketService.on('iot_sensor_alert', onSensorAlert)
+    socketService.on('iot:thresholds-updated', onThresholdsUpdated)
     return () => {
       socketService.off('iot_device_event', onDeviceEvent)
       socketService.off('iot_sensor_alert', onSensorAlert)
+      socketService.off('iot:thresholds-updated', onThresholdsUpdated)
     }
-  }, [])
+  }, [addToast])
 
   const openHistoryModal = async (device) => {
     const presentSensors = detectSensors(device.telemetry)

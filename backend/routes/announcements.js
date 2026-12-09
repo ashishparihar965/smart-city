@@ -3,26 +3,26 @@ const auth = require('../middleware/auth');
 const roleCheck = require('../middleware/roleCheck');
 const Announcement = require('../models/Announcement');
 const ActivityLog = require('../models/ActivityLog');
+const { getIo } = require('../utils/socket');
 
 const router = express.Router();
 
-// GET /api/announcements - Citizens view active announcements
+// GET /api/announcements - View announcements
 router.get('/', auth, async (req, res, next) => {
   try {
-    const { type, zone } = req.query;
+    const { type, zone, status } = req.query;
     const now = new Date();
 
-    const filter = {
-      status: 'active',
-      $or: [
-        { expiresAt: null },
-        { expiresAt: { $gt: now } }
-      ],
-      $or: [
-        { scheduledFor: null },
-        { scheduledFor: { $lte: now } }
-      ]
-    };
+    const filter = {};
+    if (req.user.role === 'admin' && status === 'all') {
+      // Admin viewing all announcements across statuses
+    } else {
+      filter.status = status || 'active';
+      filter.$and = [
+        { $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] },
+        { $or: [{ scheduledFor: null }, { scheduledFor: { $lte: now } }] },
+      ];
+    }
 
     if (type) filter.type = type;
 
@@ -93,6 +93,9 @@ router.post('/', auth, roleCheck('admin'), async (req, res, next) => {
     const populated = await Announcement.findById(announcement._id)
       .populate('createdBy', 'name department');
 
+    const io = getIo();
+    if (io) io.emit('announcement:update', { event: 'created', announcement: populated });
+
     res.status(201).json({ success: true, data: populated });
   } catch (error) {
     next(error);
@@ -146,6 +149,9 @@ router.put('/:id', auth, roleCheck('admin'), async (req, res, next) => {
     const populated = await Announcement.findById(announcement._id)
       .populate('createdBy', 'name department');
 
+    const io = getIo();
+    if (io) io.emit('announcement:update', { event: 'updated', announcement: populated });
+
     res.json({ success: true, data: populated });
   } catch (error) {
     next(error);
@@ -171,6 +177,9 @@ router.delete('/:id', auth, roleCheck('admin'), async (req, res, next) => {
       module: 'system',
       details: `"${title}"`
     });
+
+    const io = getIo();
+    if (io) io.emit('announcement:update', { event: 'deleted', id: req.params.id });
 
     res.json({ success: true, message: 'Announcement deleted.' });
   } catch (error) {

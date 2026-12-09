@@ -278,20 +278,30 @@ router.get('/sensors/config', auth, (_req, res) => {
 })
 
 // PUT /api/iot/sensors/thresholds — Admin configures alert thresholds for any of the 8 sensors
-router.put('/sensors/thresholds', auth, roleCheck('admin'), async (req, res) => {
-  const { sensorKey, thresholds } = req.body || {}
-  if (!sensorKey || !SENSORS[sensorKey]) {
-    return res.status(400).json({ success: false, message: 'Valid sensorKey is required.' })
+router.put('/sensors/thresholds', auth, roleCheck('admin'), async (req, res, next) => {
+  try {
+    const { sensorKey, thresholds } = req.body || {}
+    if (!sensorKey || !SENSORS[sensorKey]) {
+      return res.status(400).json({ success: false, message: 'Valid sensorKey is required.' })
+    }
+    const updated = await updateSensorThresholds(sensorKey, thresholds, req.user.id)
+    await ActivityLog.create({
+      userId: req.user.id,
+      userName: req.user.name,
+      action: 'Updated Sensor Thresholds',
+      module: 'iot',
+      details: `Updated ${sensorKey} thresholds: ${JSON.stringify(updated)}`,
+    }).catch(() => {})
+
+    const io = getIo()
+    if (io) {
+      io.to('iot').emit('iot:thresholds-updated', { sensorKey, thresholds: updated })
+    }
+
+    res.json({ success: true, data: { sensorKey, thresholds: updated } })
+  } catch (error) {
+    next(error)
   }
-  const updated = await updateSensorThresholds(sensorKey, thresholds, req.user.id)
-  await ActivityLog.create({
-    userId: req.user.id,
-    userName: req.user.name,
-    action: 'Updated Sensor Thresholds',
-    module: 'iot',
-    details: `Updated ${sensorKey} thresholds: ${JSON.stringify(updated)}`,
-  }).catch(() => {})
-  res.json({ success: true, data: { sensorKey, thresholds: updated } })
 })
 
 // GET /api/iot/public-metrics — Public-safe aggregated 8-sensor city metrics (no keys/secrets)
@@ -713,7 +723,7 @@ router.post('/esp32/data', async (req, res, next) => {
         const ldrRaw = telemetry.ldr !== undefined ? Number(telemetry.ldr) : null
         const weatherReading = {
           esp32_id: device.deviceId,
-          zone: device.zone || location || 'central',
+          zone: device.zone || 'central',
           temperature: telemetry.temperature !== undefined ? Number(telemetry.temperature) : null,
           humidity: telemetry.humidity !== undefined ? Number(telemetry.humidity) : null,
           aqi: telemetry.mq135 !== undefined ? mq135ToAqi(Number(telemetry.mq135)) : null,
@@ -794,8 +804,8 @@ router.post('/esp32/data', async (req, res, next) => {
             const isOccupied = Number(irVal) === 1
             const nextStatus = isOccupied ? 'occupied' : 'available'
 
-            // Preserve active (non-expired) reservation lock while slot is still empty
-            if (!isOccupied && slot.status === 'reserved' && slot.lockedUntil && slot.lockedUntil > now) {
+            // Preserve active booking or non-expired reservation lock while slot is still empty
+            if (!isOccupied && (slot.currentBookingId || (slot.status === 'reserved' && slot.lockedUntil && slot.lockedUntil > now))) {
               continue
             }
 

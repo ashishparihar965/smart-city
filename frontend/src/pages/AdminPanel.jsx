@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { adminAPI, authAPI } from '../services/api'
 import { useToast } from '../context/ToastContext'
 import {
@@ -15,7 +15,7 @@ const AdminPanel = () => {
   const [newUser, setNewUser] = useState({ name: '', email: '', password: '', role: 'operator', department: 'general', zone: 'central' })
   const { addToast } = useToast()
 
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
     try {
       const res = await adminAPI.getUsers({ search, role: roleFilter })
       setUsers(res.data.data)
@@ -25,11 +25,11 @@ const AdminPanel = () => {
     } finally {
       setLoading(false)
     }
-  }
+  }, [search, roleFilter])
 
   useEffect(() => {
     fetchUsers()
-  }, [search, roleFilter])
+  }, [fetchUsers])
 
   const handleCreate = async () => {
     if (!newUser.name || !newUser.email || !newUser.password) {
@@ -84,7 +84,7 @@ const AdminPanel = () => {
       </div>
 
       {/* Stats */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '1rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '1rem' }}>
         {[
           { label: 'Total Users', value: stats.totalUsers || 0, color: '#3b82f6' },
           { label: 'Admins', value: stats.admins || 0, color: '#8b5cf6' },

@@ -270,14 +270,17 @@ const AppRoutes = () => {
 const RealtimeNotificationBridge = () => {
   const { user, token } = useAuth()
   const toast = useToast()
+  const userId = user?.id
+  const userRole = user?.role
+  const userZone = user?.zone
 
   useEffect(() => {
-    if (!user || !token) return
+    if (!userId || !token) return
 
     socketService.connect(token)
-    if (user.id) socketService.joinRoom(`user:${user.id}`)
-    if (user.role) socketService.joinRoom(`role:${user.role}`)
-    if (user.zone) socketService.joinRoom(`zone:${user.zone}`)
+    socketService.joinRoom(`user:${userId}`)
+    if (userRole) socketService.joinRoom(`role:${userRole}`)
+    if (userZone) socketService.joinRoom(`zone:${userZone}`)
 
     const onNotification = (payload) => {
       const alert = payload?.alert
@@ -290,7 +293,7 @@ const RealtimeNotificationBridge = () => {
     return () => {
       socketService.off('notification:new', onNotification)
     }
-  }, [user?.id, user?.role, user?.zone, token, toast])
+  }, [userId, userRole, userZone, token, toast])
 
   return null
 }

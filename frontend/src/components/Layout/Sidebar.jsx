@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
 import { announcementAPI } from '../../services/api'
+import socketService from '../../services/socket'
 import {
   LayoutDashboard,
   Car,
@@ -62,8 +63,13 @@ const Sidebar = ({ mobileMenuOpen, setMobileMenuOpen }) => {
         }
       }
       fetchAnnouncementCount()
+      socketService.connect()
+      socketService.on('announcement:update', fetchAnnouncementCount)
       const interval = setInterval(fetchAnnouncementCount, 30000) // Refresh every 30s
-      return () => clearInterval(interval)
+      return () => {
+        socketService.off('announcement:update', fetchAnnouncementCount)
+        clearInterval(interval)
+      }
     }
   }, [isUser, user?.zone])
 
